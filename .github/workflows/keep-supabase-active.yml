@@ -28,23 +28,24 @@ jobs:
           #       used when the secret is not set, so no secret is needed.
           - name: BudgetApp
             ref: lktciczanxnrdydwybez
-            table: month_data
+            query: month_data?select=*&limit=1
             key_secret: SUPABASE_PUBLISHABLE_KEY
             site: https://danielhajbi13-collab.github.io/BudgetApp/
-          # Supabase project "sderot-and-myteam": holds both the Sderot
-          # synagogues site and MyTeam (merged 2026-11-27, because the free
-          # plan allows only 2 active projects). The old MyTeam project
-          # eenegwvjswdokuapmvmk is paused on purpose; don't add it back.
-          - name: sderot-and-myteam
+          # MyTeam (the project once shared with the closed synagogue site).
+          # MyTeam is not published, so the key comes only from the secret.
+          # Tables are closed to the public; mt_ping is the only probe.
+          # The old project eenegwvjswdokuapmvmk is paused on purpose.
+          - name: MyTeam
             ref: taaoypchtowbnwzftqhy
-            table: synagogues
-            key_secret: SDEROT_SUPABASE_KEY
-            site: https://batei-knesset-sderot.vercel.app/
+            query: rpc/mt_ping
+            method: POST
+            key_secret: MYTEAM_SUPABASE_KEY
     steps:
       - name: Query ${{ matrix.name }} database
         env:
           REF: ${{ matrix.ref }}
-          TABLE: ${{ matrix.table }}
+          QUERY: ${{ matrix.query }}
+          METHOD: ${{ matrix.method || 'GET' }}
           SITE: ${{ matrix.site }}
           KEY: ${{ secrets[matrix.key_secret] }}
           KEY_SECRET: ${{ matrix.key_secret }}
@@ -77,13 +78,15 @@ jobs:
           fi
           echo "::add-mask::${KEY}"
 
-          code=$(curl --silent --show-error --output /tmp/body \
+          post=()
+          if [ "${METHOD}" = "POST" ]; then post=(-X POST -H "Content-Type: application/json" -d '{}'); fi
+          code=$(curl --silent --show-error --output /tmp/body ${post[@]+"${post[@]}"} \
             --write-out '%{http_code}' \
             --retry 3 --retry-delay 5 --retry-all-errors \
             --connect-timeout 10 --max-time 30 \
             -H "apikey: ${KEY}" -H "Authorization: Bearer ${KEY}" \
             -H "Accept: application/json" \
-            "https://${HOST}/rest/v1/${TABLE}?select=*&limit=1") || code=000
+            "https://${HOST}/rest/v1/${QUERY}") || code=000
 
           if [ "${code}" != "200" ]; then
             echo "::error::${HOST} answered HTTP ${code} (paused, restoring, or wrong key). Check: ${DASH}"
